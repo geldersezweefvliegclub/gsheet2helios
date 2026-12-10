@@ -6,7 +6,8 @@
   "scripts": {
     "start:dev": "ts-node-dev --inspect --respawn --transpile-only src/main.ts",
     "build": "tsc -p tsconfig.build.json",
-    "start": "node dist/main.js"
+    "start": "node dist/main.js",
+    "test": "node --test -r ts-node/register test/*.test.ts"
   },
   "dependencies": {
     "@datalust/winston-seq": "^2.0.0",

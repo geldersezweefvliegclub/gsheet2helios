@@ -1,53 +1,177 @@
-import {HttpException, HttpStatus, Injectable, Logger} from "@nestjs/common";
-import fs from "node:fs";
-
-export const HELIOS_CREDENTIAL_FILE = "helios.account.json";
+import {Injectable, Logger} from "@nestjs/common";
 
 export interface KeyValueArray {
    [key: string]: string | number | boolean
 }
 
+const REFRESH_COOKIE = 'Refresh';   // naam van de cookie met het refresh token (Helios.js LoginController)
+
 @Injectable()
 export class APIService {
     private readonly logger = new Logger(APIService.name);
-    private URL:string | undefined =  undefined;
+    private readonly URL: string;
     private BearerToken: string | undefined = undefined;
 
-    constructor() {
-       const file = process.env.HELIOS_CREDENTIAL_FILE ? process.env.HELIOS_CREDENTIAL_FILE : HELIOS_CREDENTIAL_FILE;
-       this.logger.log("HELIOS_CREDENTIAL_FILE:", file);
-       const helios = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file,{encoding: 'utf8'})) : undefined
+    // Het refresh token. Helios.js stuurt het als httpOnly cookie mee met Login/Login en Login/refresh; een browser
+    // bewaart die cookie zelf, wij bewaren hem hier en sturen hem mee met Login/refresh (zie vernieuwToken)
+    private refreshCookie?: string;
 
-       if (!helios)
-       {
-          throw new HttpException("Missing helios config", HttpStatus.INTERNAL_SERVER_ERROR);
-       }
-       this.URL = helios.url;
+    // volledig opnieuw inloggen (LoginService.forceerLogin), wordt door de LoginService geregistreerd
+    private herlogin?: () => Promise<boolean>;
+
+    // lopend herstel van de sessie, gedeeld door gelijktijdige aanroepen die allemaal een 401 kregen
+    private herstel: Promise<boolean> | null = null;
+
+    constructor() {
+        // url van de Helios.js api (HELIOS_URL in .env)
+        const url = process.env.HELIOS_URL;
+        if (!url) {
+            throw new Error('HELIOS_URL niet gezet');
+        }
+        this.URL = url.endsWith('/') ? url : `${url}/`;
+        this.logger.log(`HELIOS_URL: ${this.URL}`);
     }
 
-    // opslaan van de token die we met inloggen hebben vekregen
-    async setBearerToken(token?: string) {
-        this.BearerToken = (token) ? token : undefined;
+    // opslaan van het token dat we met inloggen hebben verkregen; zonder token ook het refresh token vergeten
+    async setBearerToken(token?: string): Promise<void> {
+        this.BearerToken = token || undefined;
+        if (!token) {
+            this.refreshCookie = undefined;
+        }
+    }
+
+    setHerlogin(herlogin: () => Promise<boolean>): void {
+        this.herlogin = herlogin;
+    }
+
+    // Nieuw access token ophalen met het refresh token (POST Login/refresh). Helios.js geeft daarbij ook een nieuw
+    // refresh token (sliding expiry), dus zolang we regelmatig vernieuwen blijven we ingelogd zonder opnieuw met
+    // inlognaam en wachtwoord in te loggen. Een mislukte poging is geen fout: de aanroeper logt dan opnieuw in.
+    async vernieuwToken(): Promise<boolean> {
+        if (!this.refreshCookie) {
+            return false;
+        }
+        try {
+            const response = await fetch(new URL('Login/refresh', this.URL), {
+                method: 'POST',
+                headers: {Cookie: `${REFRESH_COOKIE}=${this.refreshCookie}`}
+            });
+            if (!response.ok) {
+                this.logger.warn(`Token vernieuwen mislukt: ${response.status} ${response.headers.get('X-Error-Message') || ''}`);
+                return false;
+            }
+            this.bewaarRefreshCookie(response);
+            const login = await response.json() as { Authentication?: { AccessToken?: string } };
+            const token = login?.Authentication?.AccessToken;
+            if (!token) {
+                this.logger.warn('Token vernieuwen mislukt: Login/refresh gaf geen access token');
+                return false;
+            }
+            this.BearerToken = token;
+            this.logger.verbose('Token vernieuwd');
+            return true;
+        } catch (error: any) {
+            this.logger.warn(`Token vernieuwen mislukt: ${error?.message ?? error}`);
+            return false;
+        }
+    }
+
+    // Het access token is verlopen of ongeldig (401): eerst vernieuwen met het refresh token, lukt dat niet dan
+    // volledig opnieuw inloggen. Gelijktijdige aanroepen delen één poging.
+    private herstelSessie(): Promise<boolean> {
+        if (!this.herstel) {
+            this.herstel = (async () => {
+                if (await this.vernieuwToken()) {
+                    return true;
+                }
+                this.logger.warn('Helios-sessie verlopen, opnieuw inloggen...');
+                return this.herlogin ? await this.herlogin() : false;
+            })().finally(() => this.herstel = null);
+        }
+        return this.herstel;
+    }
+
+    // De Refresh cookie uit het antwoord van Login/Login of Login/refresh bewaren
+    private bewaarRefreshCookie(response: Response): void {
+        const cookies: string[] = response.headers.getSetCookie?.() ?? [];
+        for (const cookie of cookies) {
+            const [naamWaarde] = cookie.split(';');
+            const idx = naamWaarde.indexOf('=');
+            if (idx > 0 && naamWaarde.substring(0, idx).trim() === REFRESH_COOKIE) {
+                this.refreshCookie = naamWaarde.substring(idx + 1).trim();
+            }
+        }
     }
 
     async get(url: string, params?: KeyValueArray, headers?: Headers): Promise<Response> {
-        if (params) {
-            url = this.prepareEndpoint(url, params);
+        return this.request('GET', url, undefined, params, headers);
+    }
+
+    // Aanroepen post request om het aanmaken van nieuw record
+    // Dit is een string voor JSON, of FormData voor foto's
+    async post(url: string, body: string | FormData, headers?: Headers): Promise<Response> {
+        return this.request('POST', url, body, undefined, this.jsonHeaders(body, headers));
+    }
+
+    // Aanroepen put request om record te wijzigen
+    async put(url: string, body: string, headers?: Headers): Promise<Response> {
+        return this.request('PUT', url, body, undefined, this.jsonHeaders(body, headers));
+    }
+
+    // Aanroepen delete request om record te verwijderen
+    async delete(url: string, params: KeyValueArray): Promise<void> {
+        await this.request('DELETE', url, undefined, params);
+    }
+
+    // Aanroepen patch request om verwijderen record ongedaan te maken
+    async patch(url: string, params: KeyValueArray): Promise<void> {
+        await this.request('PATCH', url, undefined, params);
+    }
+
+    // Een string body is JSON; zonder Content-Type leest Helios.js (NestJS) de body niet
+    private jsonHeaders(body: string | FormData, headers?: Headers): Headers {
+        const apiHeaders = headers ?? new Headers();
+        if (typeof body === 'string' && !apiHeaders.has('Content-Type')) {
+            apiHeaders.set('Content-Type', 'application/json');
+        }
+        return apiHeaders;
+    }
+
+    // Verstuur het request met het bearer token. Krijgen we een 401 terwijl we ons eigen token meestuurden, dan de
+    // sessie herstellen (vernieuwen of opnieuw inloggen) en het request één keer opnieuw versturen. Niet voor de
+    // Login/ endpoints zelf en niet als de aanroeper zelf een Authorization header meegeeft (Basic auth bij inloggen).
+    // Iedere 2xx status is goed (Helios.js geeft 201 bij POST SaveObject, 204 bij DELETE, 202 bij PATCH).
+    private async request(method: string, endpoint: string, body?: string | FormData,
+                          params?: KeyValueArray, headers?: Headers): Promise<Response> {
+        const apiHeaders = headers ?? new Headers();
+        const loginEndpoint = endpoint.toLowerCase().startsWith('login/');
+        const eigenBearer = !apiHeaders.has('Authorization') && !!this.BearerToken;
+        const verstuurdToken = this.BearerToken;
+        if (eigenBearer) {
+            apiHeaders.set('Authorization', `Bearer ${this.BearerToken}`);
         }
 
-        const apiHeaders: Headers =  (headers) ? headers : new Headers();
-        if (!apiHeaders?.has('Authorization') && this.BearerToken) {
-            apiHeaders.append('Authorization', "Bearer " + this.BearerToken);
-        }
-
-        const heliosUrl  = this.URL + url;
-        this.logger.debug(`GET ${heliosUrl}`);
-
-        const response = await fetch(heliosUrl, {
-            method: 'GET',
-            headers: apiHeaders,
-            credentials: 'include'
+        const url = new URL(endpoint, this.URL);
+        Object.entries(params ?? {}).forEach(([key, value]) => {
+            if (value !== undefined) {
+                url.searchParams.set(key, String(value));
+            }
         });
+
+        this.logger.debug(`${method} ${url.toString()}`);
+
+        let response = await this.verstuur(method, url, apiHeaders, body);
+        if (loginEndpoint) {
+            this.bewaarRefreshCookie(response);
+        }
+
+        // is het token intussen al vernieuwd (door een gelijktijdige aanroep), dan direct opnieuw proberen
+        if (response.status === 401 && eigenBearer && !loginEndpoint &&
+            (this.BearerToken !== verstuurdToken || await this.herstelSessie())) {
+            this.logger.verbose(`Opnieuw: ${method} ${url.toString()}`);
+            apiHeaders.set('Authorization', `Bearer ${this.BearerToken}`);
+            response = await this.verstuur(method, url, apiHeaders, body);
+        }
 
         if (!response.ok) {
             this.handleError(response);
@@ -55,113 +179,18 @@ export class APIService {
         return response;
     }
 
-    // Aanroepen post request om het aanmaken van nieuw record
-    // Dit is een string voor JSON, of FormData voor foto's
-    async post(url: string, body: string|FormData, headers?: Headers): Promise<Response> {
-        const apiHeaders: Headers =  (headers) ? headers : new Headers();
-        if (!apiHeaders?.has('Authorization') && this.BearerToken) {
-            apiHeaders.append('Authorization', "Bearer " + this.BearerToken);
-        }
-        const response = await fetch(`${this.URL}${url}`, {
-            method: 'POST',
-            headers: apiHeaders,
-            body: body,
+    private verstuur(method: string, url: URL, headers: Headers, body?: string | FormData): Promise<Response> {
+        return fetch(url, {
+            method,
+            headers,
+            body,
             credentials: 'include'
         });
-        //todo response heeft een .ok property. Mogelijk beter te gebruiken? (Zoals get())
-        if (response.status != 200) {  // 200 is normaal voor post
-            this.handleError(response);
-        }
-
-        return response;
     }
 
-    // Aanroepen put request om record te wijzigen
-    async put(url: string, body: string, headers?: Headers): Promise<Response> {
-
-        const apiHeaders: Headers =  (headers) ? headers : new Headers();
-        if (!apiHeaders?.has('Authorization') && this.BearerToken) {
-            apiHeaders.append('Authorization', "Bearer " + this.BearerToken);
-        }
-        const response = await fetch(`${this.URL}${url}`, {
-            method: 'PUT',
-            headers: apiHeaders,
-            body: body,
-            credentials: 'include'
-        });
-        // todo .ok property gebruiken?
-        if (response.status != 200) {  // 200 is normaal voor put
-            this.handleError(response);
-        }
-        return response;
-    }
-
-    // Aanroepen delete request om record te verwijderen
-    async delete(url: string, params: KeyValueArray): Promise<void> {
-        if (params) {
-            url = this.prepareEndpoint(url, params);
-        }
-
-        const apiHeaders: Headers = new Headers();
-        if (!apiHeaders?.has('Authorization') && this.BearerToken) {
-            apiHeaders.append('Authorization', "Bearer " + this.BearerToken);
-        }
-
-        const response = await fetch(`${this.URL}${url}`, {
-            method: 'DELETE',
-            headers: apiHeaders,
-            credentials: 'include'
-        });
-        // todo .ok gebruiken?
-        if (response.status != 204) { // 204 is normaal voor delete
-            this.handleError(response);
-        }
-    }
-
-    // Aanroepen patch request om verwijderen record ongedaan te maken
-    async patch(url: string, params: KeyValueArray): Promise<void> {
-        if (params) {
-            url = this.prepareEndpoint(url, params);
-        }
-
-        const apiHeaders: Headers = new Headers();
-        if (!apiHeaders?.has('Authorization') && this.BearerToken) {
-            apiHeaders.append('Authorization', "Bearer " + this.BearerToken);
-        }
-
-        const response = await fetch(`${this.URL}${url}`, {
-            method: 'PATCH',
-            headers: apiHeaders,
-            credentials: 'include'
-        });
-
-        // todo .ok gebruiken?
-        if (response.status != 202) { // 204 is normaal voor patch
-            this.handleError(response);
-        }
-    }
-
-    private prepareEndpoint(url: string, params: KeyValueArray): string {
-        let args: string = "";
-
-        // Loop vervolgens door het key:value object heen
-        // Als het object op index 0 is, voeg vraagteken toe. Als object niet op de laatste plek staat, voeg & toe.
-        Object.entries(params).forEach(([key, value]) => {
-            if (args == "") {
-                args = args.concat('?');
-            } else {
-                args = args.concat('&');
-            }
-            args = args.concat(`${key}=${value}`)
-        })
-
-        return url + args;
-    }
-
-
-    // Vul customer error  met http status code en de beschrijving uit X-Error-Message
-    private handleError(response: Response): void {
-        let beschrijving = response.headers.get('X-Error-Message')      // Helios implementaie fout melding
+    // Vul custom error met http status code en de beschrijving uit X-Error-Message
+    private handleError(response: Response): never {
+        const beschrijving = response.headers.get('X-Error-Message')      // Helios implementatie foutmelding
 
         const error: any = {
             responseCode: response.status,

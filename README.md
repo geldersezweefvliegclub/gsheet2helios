@@ -1,67 +1,63 @@
-# nest-gsheet-email
+# Vinkjeslijst (gsheet2helios)
 
-A tiny NestJS service with one endpoint that:
-- looks up a Google Spreadsheet by **name** (via Drive API),
-- reads **column B** for the provided **row** (from the first or a specified tab),
-- POSTs the email to `https://helios.gezc.org/setEmail` with retries.
+NestJS achtergronddienst die periodiek Google Sheets (formulierreacties) leest, per regel het lid opzoekt in
+Helios.js, de competentie (vinkje) in de progressiekaart zet en het lid een e-mail stuurt.
 
-## Requirements
+## Vereisten
 
-- Google Cloud project with **Drive API** and **Sheets API** enabled.
-- A **Service Account** with access to the target spreadsheet.
-- The spreadsheet must be **shared** with the service account email (Viewer is sufficient).
+- Google Cloud project met de **Sheets API** en **Gmail API** ingeschakeld.
+- Een **service account** met domain-wide delegation, dat namens `GOOGLE_ADMIN_EMAIL` werkt.
+- Een account in Helios.js voor deze koppeling.
 
-## Install
+## Configuratie
+
+Alle instellingen staan in `.env` (zie `.env.example`); kopieer `.env.example` naar `.env` en vul de waarden in.
+
+| Variabele | Betekenis |
+|-----------|-----------|
+| `HELIOS_URL` | url van de Helios.js api, bijv. `https://helios.example.org/api/` |
+| `HELIOS_USERNAME` | inlognaam van het Helios.js account van deze koppeling |
+| `HELIOS_PASSWORD` | wachtwoord van dat account |
+| `GOOGLE_CREDENTIALS_PATH` | pad naar de JSON sleutel van het Google service account |
+| `GOOGLE_ADMIN_EMAIL` | account waarnamens gelezen en gemaild wordt |
+| `GOOGLE_PROJECT_ID` | Google project |
+| `GOOGLE_SHEETS_CONFIG` | pad naar de lijst met sheets (zie `sheets.json.example`) |
+| `VERZENDEN_EMAIL` | `false` = geen e-mail versturen |
+| `CRON_TRIGGER`, `CRON_TIMEZONE` | wanneer de sheets verwerkt worden |
+| `LOGGER_LEVEL`, `LOGGER_SERVER_URL`, `LOGGER_API_KEY` | logging (optioneel naar Seq) |
+
+`helios.account.json` / `HELIOS_CREDENTIAL_FILE` wordt niet meer gebruikt.
+
+## Inloggen bij Helios.js
+
+Vinkjeslijst blijft ingelogd bij Helios.js, net als de andere koppelingen. De eerste verwerking logt in met
+`HELIOS_USERNAME` en `HELIOS_PASSWORD` (Login/Login); volgende verwerkingen hergebruiken die sessie. Iedere 10
+minuten wordt het access token vernieuwd met het refresh token (Login/refresh, de `Refresh` cookie). Krijgt een
+aanroep toch een 401, dan wordt het token vernieuwd en de aanroep opnieuw verstuurd; alleen als vernieuwen niet lukt
+(bijv. refresh token verlopen of Helios.js herstart) wordt opnieuw ingelogd.
+
+## Installatie
 
 ```bash
 npm install
 ```
 
-## Configure
-
-Copy `.env.example` to `.env` and set one of:
-
-- `GOOGLE_CREDENTIALS` (inline JSON) **or**
-- `GOOGLE_APPLICATION_CREDENTIALS` (path to JSON file)
-
-Optional: set `PORT` (default 3000).
-
-## Run (dev)
+## Lokaal starten
 
 ```bash
 npm run start:dev
 ```
 
-## Build & Run (prod)
+## Bouwen, testen en starten
 
 ```bash
 npm run build
+npm test        # sessie-afhandeling tegen een nep Helios.js api
 npm start
 ```
 
-## Endpoint
+## Docker
 
-**POST** `/process`
-
-Body:
-```json
-{
-  "sheetName": "My Contacts",
-  "row": 7,
-  "tabName": "Sheet1"   // optional; defaults to the first tab
-}
-```
-
-Response:
-```json
-{
-  "ok": true,
-  "spreadsheetId": "1AbC...",
-  "tab": "Sheet1",
-  "row": 7,
-  "email": "user@example.com",
-  "helios": { "status": 200, "data": { /* upstream data */ } }
-}
-```
-
-Errors are returned with `{ ok: false, error: "..." }`.
+Het image bevat geen configuratie of geheimen (zie `.dockerignore`). Geef de environment variabelen mee
+(bijv. `--env-file .env`) en koppel de Google sleutel en de sheets configuratie als volume op de paden van
+`GOOGLE_CREDENTIALS_PATH` en `GOOGLE_SHEETS_CONFIG`.
