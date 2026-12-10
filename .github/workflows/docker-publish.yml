@@ -30,4 +30,4 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ secrets.DOCKERHUB_USERNAME }}/vinkjeslijst:latest
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/gsheet2helios:latest

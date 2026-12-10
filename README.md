@@ -1,4 +1,4 @@
-# Vinkjeslijst (gsheet2helios)
+# gsheet2helios
 
 NestJS achtergronddienst die periodiek Google Sheets (formulierreacties) leest, per regel het lid opzoekt in
 Helios.js, de competentie (vinkje) in de progressiekaart zet en het lid een e-mail stuurt.
@@ -30,7 +30,7 @@ Alle instellingen staan in `.env` (zie `.env.example`); kopieer `.env.example` n
 
 ## Inloggen bij Helios.js
 
-Vinkjeslijst blijft ingelogd bij Helios.js, net als de andere koppelingen. De eerste verwerking logt in met
+gsheet2helios blijft ingelogd bij Helios.js, net als de andere koppelingen. De eerste verwerking logt in met
 `HELIOS_USERNAME` en `HELIOS_PASSWORD` (Login/Login); volgende verwerkingen hergebruiken die sessie. Iedere 10
 minuten wordt het access token vernieuwd met het refresh token (Login/refresh, de `Refresh` cookie). Krijgt een
 aanroep toch een 401, dan wordt het token vernieuwd en de aanroep opnieuw verstuurd; alleen als vernieuwen niet lukt
@@ -57,6 +57,9 @@ npm start
 ```
 
 ## Docker
+
+Iedere push bouwt het image `<DOCKERHUB_USERNAME>/gsheet2helios:latest` (linux/amd64 en linux/arm64,
+zie `.github/workflows/docker-publish.yml`). Tot december 2026 heette het image `vinkjeslijst`.
 
 Het image bevat geen configuratie of geheimen (zie `.dockerignore`). Geef de environment variabelen mee
 (bijv. `--env-file .env`) en koppel de Google sleutel en de sheets configuratie als volume op de paden van

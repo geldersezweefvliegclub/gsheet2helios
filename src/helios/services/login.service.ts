@@ -8,7 +8,7 @@ interface LoginResponse {
     Authentication: { AccessToken: string; ExpiresInMs: number };
 }
 
-// Vinkjeslijst blijft ingelogd bij Helios.js, net als de andere koppelingen:
+// gsheet2helios blijft ingelogd bij Helios.js, net als de andere koppelingen:
 //  - de eerste verwerking logt in met inlognaam en wachtwoord (Basic authentication, Login/Login)
 //  - volgende verwerkingen hergebruiken die sessie (login() logt niet opnieuw in als er al een sessie is)
 //  - iedere 10 minuten wordt het access token vernieuwd met het refresh token (Login/refresh, zie vernieuwSessie)
