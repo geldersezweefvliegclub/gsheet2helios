@@ -7,7 +7,11 @@ Helios.js, de competentie (vinkje) in de progressiekaart zet en het lid een e-ma
 
 - Google Cloud project met de **Sheets API** en **Gmail API** ingeschakeld.
 - Een **service account** met domain-wide delegation, dat namens `GOOGLE_ADMIN_EMAIL` werkt.
-- Een account in Helios.js voor deze koppeling.
+- Een lokaal account in Helios.js voor deze koppeling, met het lidtype **Systeem account** en geen extra rol: de
+  controles op de gegevens in Helios.js beperken een systeem account niet. De endpoints (`Leden.GetObjects`,
+  `Progressie.GetObjects`, `Progressie.AddObject`) staan in de permissietabel voor het lidtype Systeem account
+  (Helios.js migratie `20261210120000_systeem_account`); een systeem account heeft de rol Iedereen niet. Helios.js zet het account als instructeur
+  (`INSTRUCTEUR_ID`) op de progressie die de koppeling toevoegt.
 
 ## Configuratie
 
@@ -23,7 +27,7 @@ Alle instellingen staan in `.env` (zie `.env.example`); kopieer `.env.example` n
 | `GOOGLE_PROJECT_ID` | Google project |
 | `GOOGLE_SHEETS_CONFIG` | pad naar de lijst met sheets (zie `sheets.json.example`) |
 | `VERZENDEN_EMAIL` | `false` = geen e-mail versturen |
-| `CRON_TRIGGER`, `CRON_TIMEZONE` | wanneer de sheets verwerkt worden |
+| `CRON_TRIGGER`, `CRON_TIMEZONE` | wanneer de sheets verwerkt worden, standaard `*/15 6-23 * 1-10 *` en `Europe/Amsterdam` |
 | `LOGGER_LEVEL`, `LOGGER_SERVER_URL`, `LOGGER_API_KEY` | logging (optioneel naar Seq) |
 
 `helios.account.json` / `HELIOS_CREDENTIAL_FILE` wordt niet meer gebruikt.
@@ -52,7 +56,7 @@ npm run start:dev
 
 ```bash
 npm run build
-npm test        # sessie-afhandeling tegen een nep Helios.js api
+npm test        # sessie-afhandeling en verwerking van een sheet tegen een nep Helios.js api en een nep Google
 npm start
 ```
 

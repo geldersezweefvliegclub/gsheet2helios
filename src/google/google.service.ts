@@ -3,71 +3,90 @@ import { google, sheets_v4, gmail_v1 } from 'googleapis';
 import { JWT } from 'google-auth-library';
 import * as fs from 'node:fs';
 
+/** Een tabblad van een spreadsheet: de titel en het aantal regels (inclusief de kopregel) */
+export interface Tabblad {
+  title: string;
+  rows: number;
+}
+
+/**
+ * Codeer een header waarde (zoals het onderwerp) volgens RFC 2047 als UTF-8 "encoded words", zodat niet-ASCII tekens
+ * (é, ë, –, ...) goed aankomen. Alleen-ASCII tekst blijft ongewijzigd. Ieder encoded word is maximaal 75 tekens; een
+ * teken wordt nooit over twee woorden verdeeld.
+ */
+export function codeerHeader(waarde: string): string {
+  if (/^[\x20-\x7e]*$/.test(waarde)) {
+    return waarde;
+  }
+  const MAX_BYTES = 45;   // 45 bytes = 60 base64 tekens, met "=?UTF-8?B?" en "?=" 72 tekens
+  const woorden: string[] = [];
+  let huidig = '';
+  for (const teken of waarde) {   // per code point, niet per UTF-16 eenheid
+    if (huidig && Buffer.byteLength(huidig + teken, 'utf8') > MAX_BYTES) {
+      woorden.push(huidig);
+      huidig = '';
+    }
+    huidig += teken;
+  }
+  woorden.push(huidig);
+  return woorden.map((w) => `=?UTF-8?B?${Buffer.from(w, 'utf8').toString('base64')}?=`).join('\r\n ');
+}
+
 @Injectable()
 export class GoogleService {
   private readonly logger = new Logger(GoogleService.name);
-  private credentials;
+  private credentials: { client_email: string; private_key: string } | undefined;
 
   constructor() {
-    this.logger.log("GOOGLE_PROJECT_ID:", process.env.GOOGLE_PROJECT_ID);
-    this.logger.log("GOOGLE_ADMIN_EMAIL:", process.env.GOOGLE_ADMIN_EMAIL);
-    this.logger.log("GOOGLE_CREDENTIALS_PATH:", process.env.GOOGLE_CREDENTIALS_PATH);
-    this.logger.log("GOOGLE_SHEETS_CONFIG:", process.env.GOOGLE_SHEETS_CONFIG);
-    this.logger.log("VERZENDEN_EMAIL:", process.env.VERZENDEN_EMAIL ? 'true' : 'false');
+    this.logger.log(`GOOGLE_PROJECT_ID: ${process.env.GOOGLE_PROJECT_ID}`);
+    this.logger.log(`GOOGLE_ADMIN_EMAIL: ${process.env.GOOGLE_ADMIN_EMAIL}`);
+    this.logger.log(`GOOGLE_CREDENTIALS_PATH: ${process.env.GOOGLE_CREDENTIALS_PATH}`);
+    this.logger.log(`GOOGLE_SHEETS_CONFIG: ${process.env.GOOGLE_SHEETS_CONFIG}`);
+    this.logger.log(`VERZENDEN_EMAIL: ${this.verzendenEmail()}`);
 
-    this.credentials = fs.existsSync(process.env.GOOGLE_CREDENTIALS_PATH!)
-      ? JSON.parse(
-          fs.readFileSync(process.env.GOOGLE_CREDENTIALS_PATH!, {
-            encoding: 'utf8',
-          }),
-        )
-      : undefined;
+    const pad = process.env.GOOGLE_CREDENTIALS_PATH;
+    if (pad && fs.existsSync(pad)) {
+      this.credentials = JSON.parse(fs.readFileSync(pad, {encoding: 'utf8'}));
+    } else {
+      this.logger.error(`Google sleutel niet gevonden (GOOGLE_CREDENTIALS_PATH=${pad}), de sheets kunnen niet gelezen worden`);
+    }
+  }
+
+  // VERZENDEN_EMAIL=false zet het versturen uit, iedere andere waarde (of geen waarde) = versturen
+  private verzendenEmail(): boolean {
+    return process.env.VERZENDEN_EMAIL !== 'false';
+  }
+
+  private maakJwt(scope: string): JWT {
+    if (!this.credentials) {
+      throw new Error(`Google sleutel niet gevonden (GOOGLE_CREDENTIALS_PATH=${process.env.GOOGLE_CREDENTIALS_PATH})`);
+    }
+    return new JWT({
+      email: this.credentials.client_email,
+      key: this.credentials.private_key,
+      scopes: [scope],
+      subject: process.env.GOOGLE_ADMIN_EMAIL, // Impersonate this user
+    });
   }
 
   private async getSheetsApi(): Promise<sheets_v4.Sheets> {
-    const authClient = new JWT({
-      email: this.credentials.client_email,
-      key: this.credentials.private_key,
-      scopes: ['https://www.googleapis.com/auth/spreadsheets'],
-      subject: process.env.GOOGLE_ADMIN_EMAIL, // Impersonate this user
-    });
-    return google.sheets({ version: 'v4', auth: authClient });
+    return google.sheets({ version: 'v4', auth: this.maakJwt('https://www.googleapis.com/auth/spreadsheets') });
   }
 
   private async getGmailApi(): Promise<gmail_v1.Gmail> {
-    // Create a new JWT client for Gmail with impersonation
-    const authClient = new JWT({
-      email: this.credentials.client_email,
-      key: this.credentials.private_key,
-      scopes: ['https://www.googleapis.com/auth/gmail.send'],
-      subject: process.env.GOOGLE_ADMIN_EMAIL, // Impersonate this user
-    });
-    return google.gmail({ version: 'v1', auth: authClient });
+    return google.gmail({ version: 'v1', auth: this.maakJwt('https://www.googleapis.com/auth/gmail.send') });
   }
 
-  async getFirstTabTitle(spreadsheetId: string): Promise<string> {
+  /** De tabbladen van de spreadsheet, in de volgorde van de spreadsheet (leeg als er geen tabbladen zijn) */
+  async getTabs(spreadsheetId: string): Promise<Tabblad[]> {
     const sheets = await this.getSheetsApi();
-    const meta = await sheets.spreadsheets.get({ spreadsheetId });
-    const tabs = meta.data.sheets || [];
-    if (!tabs.length) {
-      throw new Error('Spreadsheet has no sheets/tabs.');
-    }
-    return tabs[0].properties!.title!;
-  }
-
-  async getCell(
-    spreadsheetId: string,
-    tabTitle: string,
-    col: string,
-    row: number,
-  ): Promise<string> {
-    const sheets = await this.getSheetsApi();
-    const range = `${tabTitle}!${col}${row}:${col}${row}`;
-    const { data } = await sheets.spreadsheets.values.get({
-      spreadsheetId,
-      range,
-    });
-    return data.values?.[0]?.[0]?.toString().trim() || '';
+    const meta = await sheets.spreadsheets.get({ spreadsheetId, includeGridData: false });
+    return (meta.data.sheets ?? [])
+      .filter((s) => !!s.properties?.title)
+      .map((s) => ({
+        title: s.properties!.title!,
+        rows: s.properties?.gridProperties?.rowCount ?? 0,
+      }));
   }
 
   async getCells(
@@ -83,7 +102,7 @@ export class GoogleService {
     });
 
     return data.values
-      ? data.values!.map((rowFields) => rowFields.map((item) => item.trim()))
+      ? data.values!.map((rowFields) => rowFields.map((item) => String(item ?? '').trim()))
       : undefined;
   }
 
@@ -106,27 +125,25 @@ export class GoogleService {
     });
   }
 
-  async getRows(spreadsheetId: string, tabTitle: string): Promise<number> {
-    const sheets = await this.getSheetsApi();
-    const res = await sheets.spreadsheets.get({
-      spreadsheetId,
-      includeGridData: false,
-    });
-
-    const sheet = res.data.sheets?.find(
-      (s) => s.properties?.title === tabTitle,
-    );
-    const totalRows = sheet?.properties?.gridProperties?.rowCount;
-
-    return totalRows ? totalRows : 0;
-  }
-
   base64UrlEncode(str: string) {
     return Buffer.from(str)
       .toString('base64')
       .replace(/\+/g, '-')
       .replace(/\//g, '_')
       .replace(/=+$/, '');
+  }
+
+  /** Het volledige bericht (RFC 5322) zoals het naar de Gmail API gaat */
+  maakBericht(to: string, subject: string, bodyText: string): string {
+    return [
+      `From: ${process.env.GOOGLE_ADMIN_EMAIL}`,
+      `To: ${to}`,
+      `Subject: ${codeerHeader(subject)}`,
+      'MIME-Version: 1.0',
+      'Content-Type: text/html; charset=UTF-8',
+      '',   // lege regel tussen de headers en het bericht
+      bodyText,
+    ].join('\r\n');
   }
 
   /**
@@ -151,7 +168,7 @@ export class GoogleService {
     subject: string;
     bodyText: string;
   }) {
-    if (process.env.VERZENDEN_EMAIL === 'false') {
+    if (!this.verzendenEmail()) {
       this.logger.debug(`Verzenden email staat UIT, to: ${to}`);
       return;
     }
@@ -161,18 +178,10 @@ export class GoogleService {
     }
 
     const gmail = await this.getGmailApi();
-    const email = [
-      `From: ${process.env.GOOGLE_ADMIN_EMAIL}`,
-      `To: ${to}`,
-      `Subject: ${subject}`,
-      'Content-Type: text/html; charset=UTF-8',
-      bodyText,
-    ].join('\n');
-
     await gmail.users.messages.send({
       userId: 'me',
       requestBody: {
-        raw: this.base64UrlEncode(email),
+        raw: this.base64UrlEncode(this.maakBericht(to, subject, bodyText)),
       },
     });
   }

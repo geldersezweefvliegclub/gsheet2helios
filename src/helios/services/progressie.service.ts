@@ -1,51 +1,63 @@
-import {Injectable, Logger} from "@nestjs/common";
+import {Injectable} from "@nestjs/common";
 import {APIService, KeyValueArray} from "./api.service";
-import {StorageService} from "./storage.service";
-import {LoginService} from "./login.service";
 
+/** Een progressie record zoals Helios.js het teruggeeft (Progressie/GetObjects en Progressie/SaveObject) */
+export interface Progressie {
+    ID: number;
+    GUID: string;
+    LID_ID: number;
+    COMPETENTIE_ID: number;
+    INSTRUCTEUR_ID?: number;
+}
+
+/** Fout van de Helios.js api, zie APIService.handleError */
+export interface HeliosFout {
+    responseCode: number;
+    beschrijving: string | null;
+}
+
+export function isHeliosFout(e: unknown): e is HeliosFout {
+    return typeof e === 'object' && e !== null && typeof (e as HeliosFout).responseCode === 'number';
+}
+
+// Leesbare tekst van een fout, voor de log
+export function foutTekst(e: unknown): string {
+    if (isHeliosFout(e)) {
+        return `Helios.js ${e.responseCode}${e.beschrijving ? ` ${e.beschrijving}` : ''}`;
+    }
+    return (e as Error)?.message ?? String(e);
+}
 
 @Injectable()
 export class ProgressieService {
-    private readonly logger = new Logger(ProgressieService.name);
+    constructor(private readonly apiService: APIService) {}
 
-    constructor(private readonly apiService: APIService,
-                private readonly loginService: LoginService,
-                private readonly storageService: StorageService) {}
-
-    async getLidProgressie(lidId: number): Promise<any> {
-        let getParams: KeyValueArray = {
-           LID_ID: lidId
+    // De (niet verwijderde) progressie van het lid voor deze competentie. Helios.js wijst het lid aan met de GUID
+    // (LID_GUID, een LID_ID weigert Helios.js met 400); IN beperkt de lijst tot deze competentie. Zonder LID_GUID zou
+    // Helios.js de progressie van het eigen account geven, daarom is de GUID verplicht.
+    // Gooit een exception als het ophalen mislukt.
+    async getLidProgressie(lidGuid: string, competentie: number): Promise<Progressie[]> {
+        if (!lidGuid) {
+            throw new Error('Lid heeft geen GUID');
+        }
+        const getParams: KeyValueArray = {
+            LID_GUID: lidGuid,
+            IN: competentie,
         };
-
-        // kunnen alleen data ophalen als we ingelogd zijn
-        if (!this.loginService.isIngelogd()) {
-            return []
+        const response: Response = await this.apiService.get('Progressie/GetObjects', getParams);
+        const data = await response.json() as { dataset?: Progressie[] };
+        if (!Array.isArray(data?.dataset)) {
+            throw new Error('Progressie/GetObjects gaf geen dataset');
         }
-
-        var data = undefined
-        try {
-            const response: Response = await this.apiService.get('Progressie/GetObjects', getParams);
-            data = await response.json();
-        } catch (e:any) {
-            if ((e.responseCode !== 304) && (e.responseCode !== 704)) { // server bevat dezelfde starts als cache
-                this.logger.error(`Exception in progressie.service.getLidProgressie: ${e}`);
-            }
-        }
-        return data ?  data?.dataset : undefined;
+        return data.dataset;
     }
 
-    async setProgressie(lidId: number, competentie: number): Promise<any>
-    {
-       const replacer = (key:string, value:any) =>
-          typeof value === 'undefined' ? null : value;
-
-       const record = { LID_ID: lidId, COMPETENTIE_ID: competentie };
-       try {
-          const response: Response = await this.apiService.post('Progressie/SaveObject', JSON.stringify(record, replacer));
-          return response.json();
-       }
-       catch (e) {
-           this.logger.error(`Exception in Progressie.service.setProgressie: ${e}`);
-       }
+    // Voeg een progressie record toe (POST Progressie/SaveObject). De body bevat de integer foreign keys LID_ID en
+    // COMPETENTIE_ID (CreateOperProgressieDto); INSTRUCTEUR_ID vult Helios.js met het ID van het account van deze
+    // koppeling. Gooit een exception als het toevoegen mislukt, bijv. 409 als het lid de competentie al heeft.
+    async setProgressie(lidId: number, competentie: number): Promise<Progressie> {
+        const record = {LID_ID: lidId, COMPETENTIE_ID: competentie};
+        const response: Response = await this.apiService.post('Progressie/SaveObject', JSON.stringify(record));
+        return await response.json() as Progressie;
     }
 }

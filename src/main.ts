@@ -1,7 +1,10 @@
+// als eerste: .env inlezen voordat @Cron de environment leest (zie env.ts)
+import './env';
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
 import { AppModule } from './app.module';
+import { CRON_TIMEZONE, CRON_TRIGGER } from './verwerk/verwerk.scheduler';
 import { WinstonModule } from 'nest-winston';
 import * as winston from 'winston';
 import {SeqTransport} from "@datalust/winston-seq";
@@ -52,7 +55,7 @@ async function bootstrap() {
   const logger = new Logger('Application');
 
   logger.log('Application started as background worker');
-  logger.log('Scheduled task running every minute...');
+  logger.log(`Verwerking van de sheets volgens CRON_TRIGGER "${CRON_TRIGGER}" (${CRON_TIMEZONE})`);
 
   // Keep the process alive
   process.on('SIGINT', () => {

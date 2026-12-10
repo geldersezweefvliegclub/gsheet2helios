@@ -11,8 +11,8 @@ import { HeliosModule } from './helios/helios.module';
     ConfigModule.forRoot({
       isGlobal: true,
       validationSchema: Joi.object({
-        GOOGLE_CREDENTIALS: Joi.string().optional(),
-        GOOGLE_APPLICATION_CREDENTIALS: Joi.string().optional(),
+        GOOGLE_CREDENTIALS_PATH: Joi.string().required(),
+        GOOGLE_ADMIN_EMAIL: Joi.string().email({tlds: {allow: false}}).required(),
         GOOGLE_SHEETS_CONFIG: Joi.string().required(),
         HELIOS_URL: Joi.string().uri().required(),
         HELIOS_USERNAME: Joi.string().required(),
