@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import * as Joi from 'joi';
 import { VerwerkModule } from './verwerk/verwerk.module';
 import { GoogleModule } from './google/google.module';
 import { HeliosModule } from './helios/helios.module';
+import { MqttModule } from './mqtt/mqtt.module';
 
 @Module({
   imports: [
@@ -16,10 +18,16 @@ import { HeliosModule } from './helios/helios.module';
         GOOGLE_SHEETS_CONFIG: Joi.string().required(),
         HELIOS_URL: Joi.string().uri().required(),
         HELIOS_USERNAME: Joi.string().required(),
-        HELIOS_PASSWORD: Joi.string().required()
+        HELIOS_PASSWORD: Joi.string().required(),
+        MQTT_BROKER_URL: Joi.string().allow('').optional(),
+        MQTT_USERNAME: Joi.string().allow('').optional(),
+        MQTT_PASSWORD: Joi.string().allow('').optional(),
+        HEALTH_PORT: Joi.number().integer().min(0).allow('').optional()
       })
     }),
     ScheduleModule.forRoot(),
+    EventEmitterModule.forRoot(),
+    MqttModule,                  // heartbeat op MQTT en GET /Health
     GoogleModule,
     HeliosModule,
     VerwerkModule

@@ -19,4 +19,8 @@ RUN npm run build
 # Geen EXPOSE: gsheet2helios is een achtergronddienst zonder webserver
 
 # Run the app when the container launches
+# Docker healthcheck op GET /Health: gezond zolang de heartbeat STATUS_GOED is (src/mqtt/health.server.ts, HEALTH_PORT)
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD node -e "require('http').get('http://localhost:'+(process.env.HEALTH_PORT||3000)+'/Health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
+
 CMD [ "npm", "start" ]
