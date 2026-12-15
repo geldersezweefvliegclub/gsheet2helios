@@ -36,7 +36,7 @@ const PROGRESSIE_BODY: Record<string, 'int' | 'string' | 'boolean' | 'date'> = {
     INGEVOERD: 'date', LINK_ID: 'int', GELDIG_TOT: 'date', SCORE: 'int', VERWIJDERD: 'boolean', LAATSTE_AANPASSING: 'date',
 };
 
-interface NepLid { ID: number; GUID: string; NAAM: string; EMAIL: string | null }
+interface NepLid { ID: number; GUID: string; NAAM: string; EMAIL: string | null; GMAIL?: string | null }
 interface NepProgressie { ID: number; GUID: string; LID_ID: number; COMPETENTIE_ID: number; INSTRUCTEUR_ID: number }
 
 const nep = {
@@ -342,6 +342,33 @@ test('geen lid en meer dan één lid', async () => {
     assert.equal(google.status(2), STATUS.geenLid);
     assert.equal(google.status(3), `${STATUS.teveelLeden} 4,5`);
     assert.equal(google.mails.length, 2);
+});
+
+test('lid gevonden op het Gmail adres (GMAIL is de gebruikersnaam, domein van GOOGLE_DOMEIN)', async () => {
+    process.env.GOOGLE_DOMEIN = 'club.example';
+    try {
+        nep.leden.push({...lid(6, 'prive@example.org'), GMAIL: 'jan.jansen'}, {...lid(7, null), GMAIL: 'Kees'});
+        google.kolommen.B = ['Jan.Jansen@club.example', 'kees@club.example', 'jan.jansen@ander.example'];
+        await verwerkSheet();
+        assert.match(google.status(2)!, /^ID=\d+$/);
+        assert.deepEqual(progressieVerzoeken()[1].body, {LID_ID: 6, COMPETENTIE_ID: 416});
+        assert.match(google.status(3)!, /^ID=\d+$/);
+        assert.equal(google.status(4), STATUS.geenLid);
+    } finally {
+        delete process.env.GOOGLE_DOMEIN;
+    }
+});
+
+test('EMAIL van het ene lid en GMAIL van een ander lid: teveel leden', async () => {
+    process.env.GOOGLE_DOMEIN = 'club.example';
+    try {
+        nep.leden.push(lid(6, 'piet@club.example'), {...lid(7, null), GMAIL: 'piet'});
+        google.kolommen.B = ['piet@club.example'];
+        await verwerkSheet();
+        assert.equal(google.status(2), `${STATUS.teveelLeden} 6,7`);
+    } finally {
+        delete process.env.GOOGLE_DOMEIN;
+    }
 });
 
 test('al verwerkte regels worden overgeslagen', async () => {

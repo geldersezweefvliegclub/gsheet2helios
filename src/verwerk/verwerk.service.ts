@@ -40,6 +40,27 @@ interface SheetContext
    response: myResponse;
 }
 
+// Het Google Workspace domein van de club, voor het GMAIL veld van een lid (alleen de gebruikersnaam).
+// GOOGLE_DOMEIN, of anders het domein van GOOGLE_ADMIN_EMAIL.
+function googleDomein(): string | undefined
+{
+   const domein = process.env.GOOGLE_DOMEIN?.trim() || process.env.GOOGLE_ADMIN_EMAIL?.split('@')[1]?.trim();
+   return domein ? domein.toLowerCase() : undefined;
+}
+
+// De e-mailadressen waarop een lid gevonden kan worden: EMAIL en het Gmail adres (GMAIL@domein)
+function adressenVanLid(lid: Lid, domein: string | undefined): string[]
+{
+   const adressen: string[] = [];
+   const email = (lid.EMAIL ?? '').trim().toLowerCase();
+   if (email) adressen.push(email);
+
+   const gmail = (lid.GMAIL ?? '').trim().toLowerCase();
+   if (gmail.includes('@')) adressen.push(gmail);
+   else if (gmail && domein) adressen.push(`${gmail}@${domein}`);
+   return adressen;
+}
+
 // "36 / 40" (Google formulier in toetsmodus) of alleen "36"
 function leesScore(waarde: string): { score: number, max?: number } | undefined
 {
@@ -213,9 +234,10 @@ export class VerwerkService
          return 'status';
       }
 
-      // zoek het lid op in de ledenlijst; een lid zonder e-mailadres (EMAIL = null) telt niet mee
-      const gezocht = email.toLowerCase();
-      const lid = leden.filter((l) => (l.EMAIL ?? '').trim().toLowerCase() === gezocht);
+      // zoek het lid op in de ledenlijst op EMAIL of GMAIL; een lid zonder adressen telt niet mee
+      const gezocht = email.trim().toLowerCase();
+      const domein = googleDomein();
+      const lid = leden.filter((l) => adressenVanLid(l, domein).includes(gezocht));
 
       let fout: { log: string, status: string } | undefined = undefined;
       let html: string | undefined = undefined;

@@ -9,6 +9,7 @@ export interface Lid {
     GUID: string;
     NAAM?: string;
     EMAIL: string | null;
+    GMAIL?: string | null;      // Google gebruikersnaam (deel vóór de @) van het club domein
 }
 
 const REFRESH_INTERVAL_MS = 60 * 60 * 1000; // 1 hour

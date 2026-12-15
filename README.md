@@ -3,6 +3,9 @@
 NestJS achtergronddienst die periodiek Google Sheets (formulierreacties) leest, per regel het lid opzoekt in
 Helios.js, de competentie (vinkje) in de progressiekaart zet en het lid een e-mail stuurt.
 
+Het lid wordt gevonden op het e-mailadres uit de sheet: dat moet gelijk zijn aan `EMAIL` of aan het Gmail adres
+(`GMAIL` + `@` + `GOOGLE_DOMEIN`) van precies één lid. Hoofdletters tellen niet mee.
+
 ## Vereisten
 
 - Google Cloud project met de **Sheets API** en **Gmail API** ingeschakeld.
@@ -24,6 +27,7 @@ Alle instellingen staan in `.env` (zie `.env.example`); kopieer `.env.example` n
 | `HELIOS_PASSWORD` | wachtwoord van dat account |
 | `GOOGLE_CREDENTIALS_PATH` | pad naar de JSON sleutel van het Google service account |
 | `GOOGLE_ADMIN_EMAIL` | account waarnamens gelezen en gemaild wordt |
+| `GOOGLE_DOMEIN` | domein van het Gmail adres van een lid, standaard het domein van `GOOGLE_ADMIN_EMAIL` |
 | `GOOGLE_PROJECT_ID` | Google project |
 | `GOOGLE_SHEETS_CONFIG` | pad naar de lijst met sheets (zie `sheets.json.example`) |
 | `VERZENDEN_EMAIL` | `false` = geen e-mail versturen |

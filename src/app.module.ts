@@ -16,6 +16,7 @@ import { MqttModule } from './mqtt/mqtt.module';
         GOOGLE_CREDENTIALS_PATH: Joi.string().required(),
         GOOGLE_ADMIN_EMAIL: Joi.string().email({tlds: {allow: false}}).required(),
         GOOGLE_SHEETS_CONFIG: Joi.string().required(),
+        GOOGLE_DOMEIN: Joi.string().allow('').optional(),
         HELIOS_URL: Joi.string().uri().required(),
         HELIOS_USERNAME: Joi.string().required(),
         HELIOS_PASSWORD: Joi.string().required(),
