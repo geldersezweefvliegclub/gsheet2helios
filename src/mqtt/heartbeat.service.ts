@@ -6,6 +6,7 @@ import { MQTT_VERBONDEN } from './mqtt.events';
 import { HeartbeatBericht } from './mqtt.types';
 import { HeartbeatTransport } from './heartbeat.transport';
 import { heartbeatNaam, heartbeatTopic, leesVersie } from './heartbeat.bericht';
+import { gezondheidProbleem } from './gezondheid';
 
 // iedere minuut op seconde 0: alle applicaties versturen hun minuut heartbeat tegelijk
 const MINUUT_CRON = '0 * * * * *';
@@ -22,7 +23,9 @@ const OVERSLAAN_NA_FOUT = 10 * 1000;  // geen minuut heartbeat binnen deze tijd 
 //    Een minuut heartbeat binnen 10 seconden na een fout heartbeat wordt overgeslagen
 //  - bij het netjes afsluiten een laatste heartbeat "Applicatie gestopt". Valt de verbinding onverwacht weg, dan
 //    verstuurt de broker de Last Will (zie heartbeat.bericht.ts)
-// STATUS_GOED is onwaar als er sinds de vorige heartbeat een fout gelogd is (bij de eerste: tijdens het opstarten)
+// STATUS_GOED is onwaar als er sinds de vorige heartbeat een fout gelogd is (bij de eerste: tijdens het opstarten),
+// of als een gezondheidscontrole niet goed is, bijv. geen sessie met Helios (zie gezondheid.ts). LAATSTE_FOUT is dan
+// de reden van die controle
 // GET /Health geeft het laatst gemaakte heartbeat bericht terug (zie health()), zodat de healthcheck en de heartbeat
 // hetzelfde zeggen. Zonder MQTT verbinding wordt het bericht op dezelfde momenten wel gemaakt maar niet verstuurd; de
 // heartbeat zelf telt dan, net als zonder health, alle fouten sinds de vorige verstuurde heartbeat
@@ -41,6 +44,7 @@ export class HeartbeatService implements OnApplicationBootstrap, BeforeApplicati
   private laatsteFoutHeartbeat = 0;
   private foutSindsVorigBericht = false;     // als foutSindsVorigeHeartbeat, maar ook een niet verstuurd bericht telt
   private laatsteBericht: HeartbeatBericht | undefined;
+  private probleemSinds: Date | undefined;   // sinds wanneer een gezondheidscontrole niet goed is
 
   constructor(private readonly mqttService: MqttService) {
     HeartbeatTransport.zetOntvanger((melding, tijd) => this.registreerFout(melding, tijd));
@@ -70,9 +74,11 @@ export class HeartbeatService implements OnApplicationBootstrap, BeforeApplicati
   }
 
   // de status voor GET /Health: het laatst gemaakte heartbeat bericht. Voor de eerste heartbeat (tijdens het
-  // opstarten) is de status nog niet goed
+  // opstarten) is de status nog niet goed. Is een gezondheidscontrole nu niet goed (bijv. de sessie met Helios is
+  // weg), dan meteen niet goed, niet pas bij de volgende heartbeat
   health(): HeartbeatBericht {
-    return this.laatsteBericht ?? this.maakBericht(false);
+    const bericht = this.laatsteBericht ?? this.maakBericht(false);
+    return bericht.STATUS_GOED && gezondheidProbleem() ? this.maakBericht(false) : bericht;
   }
 
   // na het (her)verbinden met de broker direct een heartbeat
@@ -137,16 +143,20 @@ export class HeartbeatService implements OnApplicationBootstrap, BeforeApplicati
     return true;
   }
 
+  // het bericht; een gezondheidscontrole die niet goed is maakt de status onwaar en is dan de LAATSTE_FOUT
   private maakBericht(statusGoed: boolean): HeartbeatBericht {
+    const probleem = gezondheidProbleem();
+    this.probleemSinds = probleem ? (this.probleemSinds ?? new Date()) : undefined;
+    const fout = probleem ? { melding: probleem, tijd: this.probleemSinds! } : this.laatsteFout;
     return {
       NAAM: this.naam,
-      STATUS_GOED: statusGoed,
+      STATUS_GOED: statusGoed && !probleem,
       TIJD: new Date().toISOString(),
       DETAILS: {
         UPTIME: Math.round(process.uptime() / 360) / 10,       // uren, 1 decimaal
         VERSIE: this.versie,
-        LAATSTE_FOUT_TIJD: this.laatsteFout?.tijd.toISOString() ?? null,
-        LAATSTE_FOUT: this.laatsteFout?.melding ?? null,
+        LAATSTE_FOUT_TIJD: fout?.tijd.toISOString() ?? null,
+        LAATSTE_FOUT: fout?.melding ?? null,
       },
     };
   }

@@ -7,6 +7,7 @@ import {AddressInfo} from 'node:net';
 import {Logger} from '@nestjs/common';
 import {APIService} from '../src/helios/services/api.service';
 import {LoginService} from '../src/helios/services/login.service';
+import { gezondheidProbleem } from '../src/mqtt/gezondheid';
 
 Logger.overrideLogger(false);
 
@@ -160,9 +161,32 @@ test('vernieuwSessie logt opnieuw in als vernieuwen geweigerd wordt', async () =
     assert.equal(nep.logins, 2);
 });
 
-test('vernieuwSessie doet niets als er niet ingelogd is', async () => {
-    assert.equal(await login.vernieuwSessie(), false);
-    assert.equal(nep.verzoeken.length, 0);
+test('vernieuwSessie zonder sessie logt in (er is nog geen refresh token)', async () => {
+    assert.equal(await login.vernieuwSessie(), true);
+    assert.equal(nep.logins, 1);
+    assert.equal(nep.refreshes, 0);
+    assert.equal(login.isIngelogd(), true);
+});
+
+test('bewaakSessie logt in zonder sessie en doet niets met een sessie', async () => {
+    await login.bewaakSessie();
+    assert.equal(nep.logins, 1);
+    await login.bewaakSessie();
+    assert.equal(nep.logins, 1);
+    assert.equal(nep.refreshes, 0);
+});
+
+test('opstarten logt in; zonder sessie is de applicatie niet gezond', async () => {
+    login.onApplicationBootstrap();
+    try {
+        assert.equal(gezondheidProbleem(), 'Geen sessie met Helios');   // inloggen loopt nog
+        await login.bewaakSessie();                                        // deelt de lopende login
+        assert.equal(nep.logins, 1);
+        assert.equal(gezondheidProbleem(), null);
+    } finally {
+        login.onApplicationShutdown();
+    }
+    assert.equal(gezondheidProbleem(), null);   // controle na afsluiten verwijderd
 });
 
 test('mislukte login gooit een fout, de volgende verwerking probeert opnieuw', async () => {

@@ -6,11 +6,24 @@ export interface KeyValueArray {
 
 const REFRESH_COOKIE = 'Refresh';   // naam van de cookie met het refresh token (Helios.js LoginController)
 
+const TOKEN_MARGE_MS = 30_000;   // token 30 seconden voor het verlopen al als verlopen beschouwen
+
+// Verloopmoment (ms) uit de exp claim van een JWT, null als het token geen leesbare exp heeft
+function leesVerloopmoment(token: string): number | null {
+    try {
+        const exp = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).exp;
+        return typeof exp === 'number' ? exp * 1000 : null;
+    } catch {
+        return null;
+    }
+}
+
 @Injectable()
 export class APIService {
     private readonly logger = new Logger(APIService.name);
     private readonly URL: string;
     private BearerToken: string | undefined = undefined;
+    private tokenVerlooptOp: number | null = null;   // verloopmoment van het access token (ms), uit de JWT
 
     // Het refresh token. Helios.js stuurt het als httpOnly cookie mee met Login/Login en Login/refresh; een browser
     // bewaart die cookie zelf, wij bewaren hem hier en sturen hem mee met Login/refresh (zie vernieuwToken)
@@ -34,10 +47,34 @@ export class APIService {
 
     // opslaan van het token dat we met inloggen hebben verkregen; zonder token ook het refresh token vergeten
     async setBearerToken(token?: string): Promise<void> {
-        this.BearerToken = token || undefined;
+        this.zetToken(token);
         if (!token) {
             this.refreshCookie = undefined;
         }
+    }
+
+    // Hebben we een access token dat nog niet verlopen is? Een verlopen token wordt hier vergeten (het refresh token
+    // niet, daarmee kan de sessie nog vernieuwd worden).
+    hasBearerToken(): boolean {
+        this.tokenVerlopen();
+        return !!this.BearerToken;
+    }
+
+    // Is het token verlopen (of verloopt het binnen TOKEN_MARGE_MS)? Dan het token vergeten en true teruggeven.
+    private tokenVerlopen(): boolean {
+        if (!this.BearerToken || this.tokenVerlooptOp === null || Date.now() < this.tokenVerlooptOp - TOKEN_MARGE_MS) {
+            return false;
+        }
+        this.BearerToken = undefined;
+        this.tokenVerlooptOp = null;
+        this.logger.verbose('Access token verlopen');
+        return true;
+    }
+
+    // Token opslaan, met het verloopmoment uit de exp claim van de JWT (Helios.js tekent hem, wij lezen hem alleen)
+    private zetToken(token?: string): void {
+        this.BearerToken = token || undefined;
+        this.tokenVerlooptOp = token ? leesVerloopmoment(token) : null;
     }
 
     setHerlogin(herlogin: () => Promise<boolean>): void {
@@ -67,7 +104,7 @@ export class APIService {
                 this.logger.warn('Token vernieuwen mislukt: Login/refresh gaf geen access token');
                 return false;
             }
-            this.BearerToken = token;
+            this.zetToken(token);
             this.logger.verbose('Token vernieuwd');
             return true;
         } catch (error: any) {
@@ -145,6 +182,10 @@ export class APIService {
                           params?: KeyValueArray, headers?: Headers): Promise<Response> {
         const apiHeaders = headers ?? new Headers();
         const loginEndpoint = endpoint.toLowerCase().startsWith('login/');
+        // verlopen token (of herstel al bezig): eerst de sessie herstellen (vernieuwen of opnieuw inloggen), scheelt een 401
+        if (!apiHeaders.has('Authorization') && !loginEndpoint && (this.tokenVerlopen() || this.herstel)) {
+            await this.herstelSessie();
+        }
         const eigenBearer = !apiHeaders.has('Authorization') && !!this.BearerToken;
         const verstuurdToken = this.BearerToken;
         if (eigenBearer) {
