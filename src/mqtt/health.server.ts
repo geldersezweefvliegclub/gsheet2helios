@@ -6,7 +6,7 @@ import { healthStatus } from './health';
 const STANDAARD_POORT = 3000;
 
 // GET /Health voor een applicatie zonder eigen HTTP server (achtergrondproces): een kleine HTTP listener op
-// HEALTH_PORT (standaard 3000, 0 = uit) die alleen GET /Health beantwoordt, met het heartbeat bericht (zie health.ts).
+// PORT (standaard 3000, 0 = uit) die alleen GET /Health beantwoordt, met het heartbeat bericht (zie health.ts).
 // Alle andere verzoeken krijgen 404
 @Injectable()
 export class HealthServer implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -18,7 +18,7 @@ export class HealthServer implements OnApplicationBootstrap, OnApplicationShutdo
   onApplicationBootstrap(): void {
     const poort = healthPoort();
     if (!poort) {
-      this.logger.log('Health endpoint staat uit (HEALTH_PORT=0)');
+      this.logger.log('Health endpoint staat uit (PORT=0)');
       return;
     }
 
@@ -44,9 +44,9 @@ export class HealthServer implements OnApplicationBootstrap, OnApplicationShutdo
   }
 }
 
-// de poort van het health endpoint: HEALTH_PORT, standaard 3000. 0 (of geen getal) zet het health endpoint uit
+// de poort van het health endpoint: PORT, standaard 3000. 0 (of geen getal) zet het health endpoint uit
 export function healthPoort(): number {
-  const waarde = process.env.HEALTH_PORT;
+  const waarde = process.env.PORT;
   if (waarde === undefined || waarde.trim() === '') {
     return STANDAARD_POORT;
   }

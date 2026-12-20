@@ -23,7 +23,7 @@ import { MqttModule } from './mqtt/mqtt.module';
         MQTT_BROKER_URL: Joi.string().allow('').optional(),
         MQTT_USERNAME: Joi.string().allow('').optional(),
         MQTT_PASSWORD: Joi.string().allow('').optional(),
-        HEALTH_PORT: Joi.number().integer().min(0).allow('').optional()
+        PORT: Joi.number().integer().min(0).allow('').optional()
       })
     }),
     ScheduleModule.forRoot(),

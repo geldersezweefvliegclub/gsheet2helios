@@ -35,7 +35,7 @@ Alle instellingen staan in `.env` (zie `.env.example`); kopieer `.env.example` n
 | `LOGGER_LEVEL`, `LOGGER_SERVER_URL`, `LOGGER_API_KEY` | logging (optioneel naar Seq) |
 | `INSTANCE` | naam van deze installatie, in de log en de heartbeat (standaard `Local`) |
 | `MQTT_BROKER_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD` | MQTT broker, alleen voor de heartbeat; zonder url geen heartbeat |
-| `HEALTH_PORT` | poort van `GET /Health`, standaard `3000`; `0` = uit |
+| `PORT` | poort van `GET /Health`, standaard `3000`; `0` = uit |
 
 `helios.account.json` / `HELIOS_CREDENTIAL_FILE` wordt niet meer gebruikt.
 
@@ -43,7 +43,7 @@ Alle instellingen staan in `.env` (zie `.env.example`); kopieer `.env.example` n
 
 Met `MQTT_BROKER_URL` verstuurt gsheet2helios een heartbeat op `gezc/heartbeat/gsheet2helios/<INSTANCE>` (retained, met
 Last Will): na het opstarten, iedere minuut en bij iedere ERROR in de log (`src/mqtt`, Helios handleiding 7.6). Het
-abonneert niet op berichten van Helios.js. `GET /Health` op `HEALTH_PORT` geeft het laatste heartbeat bericht: HTTP 200
+abonneert niet op berichten van Helios.js. `GET /Health` op `PORT` geeft het laatste heartbeat bericht: HTTP 200
 als `STATUS_GOED`, anders 503, ook zonder MQTT (`health.server.ts`, handleiding 7.8). De Docker image gebruikt het als
 `HEALTHCHECK`.
 
