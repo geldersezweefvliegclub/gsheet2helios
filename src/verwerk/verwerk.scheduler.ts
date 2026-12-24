@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron } from '@nestjs/schedule';
+import { Cronjob } from '../cron/cronjob';
 import { leesSheets, VerwerkDto } from './dto/verwerk.dto';
 import { myResponse, VerwerkService } from './verwerk.service';
 import fs from 'node:fs';
@@ -44,9 +44,11 @@ export class VerwerkScheduler {
     }
   }
 
-  @Cron(CRON_TRIGGER, {
-    timeZone: CRON_TIMEZONE
-  })
+  @Cronjob({
+    naam: 'sheets',
+    schema: CRON_TRIGGER,
+    omschrijving: 'Alle sheets verwerken'
+  }, CRON_TIMEZONE)
   async processProgressie(): Promise<myResponse[]> {
     if (!this.isInitialized || this.sheets.length === 0) {
       this.logger.warn('Scheduler not ready or no sheets configured');

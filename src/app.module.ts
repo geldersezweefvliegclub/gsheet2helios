@@ -5,6 +5,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import * as Joi from 'joi';
 import { VerwerkModule } from './verwerk/verwerk.module';
 import { GoogleModule } from './google/google.module';
+import { CronModule } from './cron/cron.module';
 import { HeliosModule } from './helios/helios.module';
 import { MqttModule } from './mqtt/mqtt.module';
 
@@ -28,6 +29,7 @@ import { MqttModule } from './mqtt/mqtt.module';
     }),
     ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
+    CronModule,                  // cron jobs met de hand starten: cron run <naam>
     MqttModule,                  // heartbeat op MQTT en GET /Health
     GoogleModule,
     HeliosModule,

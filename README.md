@@ -84,3 +84,12 @@ zie `.github/workflows/docker-publish.yml`). Tot december 2026 heette het image 
 Het image bevat geen configuratie of geheimen (zie `.dockerignore`). Geef de environment variabelen mee
 (bijv. `--env-file .env`) en koppel de Google sleutel en de sheets configuratie als volume op de paden van
 `GOOGLE_CREDENTIALS_PATH` en `GOOGLE_SHEETS_CONFIG`.
+
+## Cron jobs met de hand starten
+
+```bash
+docker exec gsheet2helios cron list                               # alle jobs
+docker exec gsheet2helios cron run sheets
+```
+
+Lokaal, terwijl de applicatie draait: `npm run cron -- list`. Het gaat via een Unix socket in de container, zonder poort (`src/cron`). Een nieuwe job: gebruik `@Cronjob` in plaats van `@Cron` en zet hem in de handleiding (4.7).
