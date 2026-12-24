@@ -2,6 +2,7 @@ import {Injectable, Logger} from '@nestjs/common';
 import { google, sheets_v4, gmail_v1 } from 'googleapis';
 import { JWT } from 'google-auth-library';
 import * as fs from 'node:fs';
+import { bewaarMail, isProductie, omgevingMelding } from '../common/omgeving';
 
 /** Een tabblad van een spreadsheet: de titel en het aantal regels (inclusief de kopregel) */
 export interface Tabblad {
@@ -42,7 +43,7 @@ export class GoogleService {
     this.logger.log(`GOOGLE_ADMIN_EMAIL: ${process.env.GOOGLE_ADMIN_EMAIL}`);
     this.logger.log(`GOOGLE_CREDENTIALS_PATH: ${process.env.GOOGLE_CREDENTIALS_PATH}`);
     this.logger.log(`GOOGLE_SHEETS_CONFIG: ${process.env.GOOGLE_SHEETS_CONFIG}`);
-    this.logger.log(`VERZENDEN_EMAIL: ${this.verzendenEmail()}`);
+    this.logger.log(omgevingMelding());
 
     const pad = process.env.GOOGLE_CREDENTIALS_PATH;
     if (pad && fs.existsSync(pad)) {
@@ -50,11 +51,6 @@ export class GoogleService {
     } else {
       this.logger.error(`Google sleutel niet gevonden (GOOGLE_CREDENTIALS_PATH=${pad}), de sheets kunnen niet gelezen worden`);
     }
-  }
-
-  // VERZENDEN_EMAIL=false zet het versturen uit, iedere andere waarde (of geen waarde) = versturen
-  private verzendenEmail(): boolean {
-    return process.env.VERZENDEN_EMAIL !== 'false';
   }
 
   private maakJwt(scope: string): JWT {
@@ -168,8 +164,8 @@ export class GoogleService {
     subject: string;
     bodyText: string;
   }) {
-    if (!this.verzendenEmail()) {
-      this.logger.debug(`Verzenden email staat UIT, to: ${to}`);
+    if (!isProductie()) {
+      this.logger.log(bewaarMail({ from: process.env.GOOGLE_ADMIN_EMAIL, to, subject, html: bodyText }));
       return;
     }
     if (this.credentials === undefined) {

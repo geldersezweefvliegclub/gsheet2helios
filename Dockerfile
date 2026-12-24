@@ -18,6 +18,10 @@ RUN npm run build
 
 # Geen EXPOSE: gsheet2helios is een achtergronddienst zonder webserver
 
+# Productie: alleen dan wordt er e-mail verstuurd (src/common/omgeving.ts). Pas na de build, anders slaat npm ci de
+# devDependencies over
+ENV NODE_ENV=production
+
 # Run the app when the container launches
 # Docker healthcheck op GET /Health: gezond zolang de heartbeat STATUS_GOED is (src/mqtt/health.server.ts, PORT)
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \

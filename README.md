@@ -30,7 +30,8 @@ Alle instellingen staan in `.env` (zie `.env.example`); kopieer `.env.example` n
 | `GOOGLE_DOMEIN` | domein van het Gmail adres van een lid, standaard het domein van `GOOGLE_ADMIN_EMAIL` |
 | `GOOGLE_PROJECT_ID` | Google project |
 | `GOOGLE_SHEETS_CONFIG` | pad naar de lijst met sheets (zie `sheets.json.example`) |
-| `VERZENDEN_EMAIL` | `false` = geen e-mail versturen |
+| `NODE_ENV` | alleen met `production` (of `productie`) wordt er e-mail verstuurd, de Docker image zet dit zelf; anders wordt de mail opgeslagen in `MAIL_LOG_DIR` |
+| `MAIL_LOG_DIR` | map waarin een niet verstuurde mail als HTML bestand komt, standaard `./mail-log/`; wordt zo nodig aangemaakt |
 | `CRON_TRIGGER`, `CRON_TIMEZONE` | wanneer de sheets verwerkt worden, standaard `*/15 6-23 * 1-10 *` en `Europe/Amsterdam` |
 | `LOGGER_LEVEL`, `LOGGER_SERVER_URL`, `LOGGER_API_KEY` | logging (optioneel naar Seq) |
 | `INSTANCE` | naam van deze installatie, in de log en de heartbeat (standaard `Local`) |

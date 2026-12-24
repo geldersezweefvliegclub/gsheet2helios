@@ -153,3 +153,6 @@ src/.DS_Store
 templates/.DS_Store
 /helios.account.json
 /sheet2vinkje.json
+
+# niet verstuurde mails (MAIL_LOG_DIR), kunnen gegevens van leden bevatten
+/mail-log/

@@ -22,3 +22,6 @@ sheet2vinkje.json
 .sheet2vinkje.json.example
 sheets.json
 sheets.json.example
+
+# niet verstuurde mails (MAIL_LOG_DIR), kunnen gegevens van leden bevatten
+mail-log
