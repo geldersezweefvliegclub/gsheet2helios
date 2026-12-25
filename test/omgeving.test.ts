@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -65,6 +65,17 @@ test('productie: wel versturen, geen bestand', async (t) => {
   assert.equal(verzonden.length, 1);
   assert.equal(gelogd.length, 0);
   assert.equal(existsSync(map), false);
+});
+
+test('het bestand is voor iedereen alleen-lezen, ook met een strenge umask', () => {
+  const umask = process.umask(0o077);
+  try {
+    const bestand = fileURLToPath(bewaarMail({ html: HTML }).message.match(/file:\/\/\S+\.html$/)![0]);
+    assert.equal(statSync(bestand).mode & 0o777, 0o444);
+    assert.equal(statSync(map).mode & 0o777, 0o755);
+  } finally {
+    process.umask(umask);
+  }
 });
 
 test('map niet aan te maken: geen fout, wel een melding', () => {
