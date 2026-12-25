@@ -20,7 +20,7 @@ import { MqttModule } from './mqtt/mqtt.module';
         GOOGLE_DOMEIN: Joi.string().allow('').optional(),
         HELIOS_URL: Joi.string().uri().required(),
         HELIOS_USERNAME: Joi.string().required(),
-        HELIOS_PASSWORD: Joi.string().required(),
+        HELIOS_SLEUTEL_PATH: Joi.string().required(),
         MQTT_BROKER_URL: Joi.string().allow('').optional(),
         MQTT_USERNAME: Joi.string().allow('').optional(),
         MQTT_PASSWORD: Joi.string().allow('').optional(),

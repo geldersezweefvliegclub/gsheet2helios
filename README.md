@@ -24,7 +24,7 @@ Alle instellingen staan in `.env` (zie `.env.example`); kopieer `.env.example` n
 |-----------|-----------|
 | `HELIOS_URL` | url van de Helios.js api, bijv. `https://helios.example.org/api/` |
 | `HELIOS_USERNAME` | inlognaam van het Helios.js account van deze koppeling |
-| `HELIOS_PASSWORD` | wachtwoord van dat account |
+| `HELIOS_SLEUTEL_PATH` | bestand met de privésleutel (PEM) van dat account |
 | `GOOGLE_CREDENTIALS_PATH` | pad naar de JSON sleutel van het Google service account |
 | `GOOGLE_ADMIN_EMAIL` | account waarnamens gelezen en gemaild wordt |
 | `GOOGLE_DOMEIN` | domein van het Gmail adres van een lid, standaard het domein van `GOOGLE_ADMIN_EMAIL` |
@@ -50,11 +50,12 @@ als `STATUS_GOED`, anders 503, ook zonder MQTT (`health.server.ts`, handleiding 
 
 ## Inloggen bij Helios.js
 
-gsheet2helios blijft ingelogd bij Helios.js, net als de andere koppelingen. De eerste verwerking logt in met
-`HELIOS_USERNAME` en `HELIOS_PASSWORD` (Login/Login); volgende verwerkingen hergebruiken die sessie. Iedere 10
-minuten wordt het access token vernieuwd met het refresh token (Login/refresh, de `Refresh` cookie). Krijgt een
-aanroep toch een 401, dan wordt het token vernieuwd en de aanroep opnieuw verstuurd; alleen als vernieuwen niet lukt
-(bijv. refresh token verlopen of Helios.js herstart) wordt opnieuw ingelogd.
+gsheet2helios logt bij Helios.js in met een privésleutel, niet met een wachtwoord: het ondertekent een verklaring van een minuut
+en krijgt daarvoor een access token van 15 minuten (`Login/Systeem`). Iedere 10 minuten wordt opnieuw ingelogd. Krijgt een
+aanroep toch een 401, dan wordt opnieuw ingelogd en de aanroep één keer herhaald.
+
+De sleutel maak je op de server van Helios.js (handleiding 10.0): `docker exec helios sleutel maak <inlognaam> >
+helios-sleutel.pem`. Zet de plek van het bestand in `HELIOS_SLEUTEL_PATH`; het hoort niet in git.
 
 ## Installatie
 

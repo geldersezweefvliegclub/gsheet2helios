@@ -11,6 +11,7 @@ import * as path from 'node:path';
 import {Logger} from '@nestjs/common';
 import {APIService} from '../src/helios/services/api.service';
 import {LoginService} from '../src/helios/services/login.service';
+import {maakTestSleutel} from './nep-sleutel';
 import {LedenService} from '../src/helios/services/leden.service';
 import {ProgressieService} from '../src/helios/services/progressie.service';
 import {GoogleService, Tabblad, codeerHeader} from '../src/google/google.service';
@@ -78,9 +79,8 @@ async function behandel(req: IncomingMessage, res: ServerResponse): Promise<void
     nep.verzoeken.push({method: req.method!, pad, query, body});
     const auth = req.headers.authorization ?? '';
 
-    if (req.method === 'GET' && pad === '/api/Login/Login') {
-        if (auth !== `Basic ${Buffer.from('koppeling:geheim').toString('base64')}`) return weiger(res, 401, 'Geen toegang');
-        res.setHeader('Set-Cookie', ['Refresh=r1; Path=/; HttpOnly']);
+    if (req.method === 'POST' && pad === '/api/Login/Systeem') {
+        if (!sleutel.geldig(JSON.stringify(body))) return weiger(res, 401, 'Verklaring ongeldig');
         return json(res, {Authentication: {AccessToken: 'access-1', ExpiresInMs: 3600000}});
     }
     if (auth !== 'Bearer access-1') return weiger(res, 401, 'Geen toegang');
@@ -193,12 +193,15 @@ const SHEET: VerwerkDto = {
 
 const lid = (ID: number, EMAIL: string | null): NepLid => ({ID, GUID: randomUUID(), NAAM: `Lid ${ID}`, EMAIL});
 
+const sleutel = maakTestSleutel();
+after(() => sleutel.opruimen());
+
 before(async () => {
     server = createServer((req, res) => void behandel(req, res));
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
     process.env.HELIOS_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
     process.env.HELIOS_USERNAME = 'koppeling';
-    process.env.HELIOS_PASSWORD = 'geheim';
+    process.env.HELIOS_SLEUTEL_PATH = sleutel.pad;
 });
 
 after(() => new Promise<void>((r) => server.close(() => r())));
