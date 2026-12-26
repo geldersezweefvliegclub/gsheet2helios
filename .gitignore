@@ -159,3 +159,6 @@ templates/.DS_Store
 
 # privésleutel van de koppeling (HELIOS_SLEUTEL_PATH), nooit in git of in het image
 *.pem
+
+# sleutel van het Google service account
+google-sa*.json
