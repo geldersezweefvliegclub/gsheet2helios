@@ -17,6 +17,10 @@ function lokaleTijdMetMs(): string {
 export function maakFileTransports(bestandsnaam: string): winston.transport[] {
   const dir = process.env.LOGGER_FILE_DIR;
   if (!dir) {
+    const niveau = process.env.LOGGER_FILE_LEVEL ?? '';
+    if (['verbose', 'debug'].includes(niveau)) {
+      console.warn(`LOGGER_FILE_LEVEL is ${niveau}, maar LOGGER_FILE_DIR is niet gezet: er is geen logbestand en ${niveau} meldingen gaan verloren`);
+    }
     return [];
   }
 
