@@ -59,7 +59,7 @@ die opzet staat in de handleiding: [ontwikkelomgeving (3)](https://geldersezweef
    ```bash
    npm run start:dev
    ```
-8. **Controleer.** In de log staat `Ingelogd bij Helios` (met `LOGGER_LEVEL=verbose`), en
+8. **Controleer.** In het logbestand staat `Ingelogd bij Helios` (met `LOGGER_FILE_DIR` en `LOGGER_FILE_LEVEL=verbose`), en
    [http://localhost:3013/Health](http://localhost:3013/Health) geeft HTTP 200. Lukt het inloggen niet, dan is dat 503 en staat de
    reden in de log van Helios.js.
 
@@ -191,7 +191,9 @@ Alle instellingen staan in `.env` (zie `.env.example`); kopieer `.env.example` n
 | `NODE_ENV` | alleen met `production` (of `productie`) wordt er e-mail verstuurd, de Docker image zet dit zelf; anders wordt de mail opgeslagen in `MAIL_LOG_DIR` |
 | `MAIL_LOG_DIR` | map waarin een niet verstuurde mail als HTML bestand komt, standaard `./mail-log/`; wordt zo nodig aangemaakt |
 | `CRON_TRIGGER`, `CRON_TIMEZONE` | wanneer de sheets verwerkt worden, standaard `*/15 6-23 * 1-10 *` en `Europe/Amsterdam` |
-| `LOGGER_LEVEL`, `LOGGER_SERVER_URL`, `LOGGER_API_KEY` | logging (optioneel naar Seq) |
+| `LOGGER_LEVEL`, `LOGGER_SERVER_URL`, `LOGGER_API_KEY` | logging (optioneel naar Seq); de console en Seq krijgen nooit meer dan `info`, `verbose` en `debug` gaan alleen naar het logbestand |
+| `LOGGER_FILE_DIR` | map voor het logbestand `gsheet2helios.log` (maximaal 2 bestanden van 10 MB), wordt zo nodig aangemaakt; niet gezet = geen logbestand |
+| `LOGGER_FILE_LEVEL` | niveau van het logbestand, standaard `LOGGER_LEVEL` |
 | `INSTANCE` | naam van deze installatie, in de log en de heartbeat (standaard `Local`) |
 | `MQTT_BROKER_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD` | MQTT broker, alleen voor de heartbeat; zonder url geen heartbeat |
 | `PORT` | poort van `GET /Health`, standaard `3000`; `0` = uit |

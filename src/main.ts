@@ -10,6 +10,7 @@ import * as winston from 'winston';
 import {SeqTransport} from "@datalust/winston-seq";
 import { HeartbeatTransport } from './mqtt/heartbeat.transport';
 import { APPLICATIE } from './mqtt/heartbeat.bericht';
+import { maakFileTransports, seqNiveau } from './common/file-log';
 import { metCronLog } from './cron/cron.log';
 
 
@@ -31,7 +32,7 @@ const createLogger = () => WinstonModule.createLogger({
   transports: [
     new HeartbeatTransport(),          // iedere ERROR geeft een heartbeat (zie HeartbeatService)
     new winston.transports.Console({
-      level: 'silly',
+      level: 'info',                   // verbose en debug gaan alleen naar het logbestand
       format: winston.format.combine(
          winston.format.colorize({
            all: true,
@@ -39,7 +40,9 @@ const createLogger = () => WinstonModule.createLogger({
          winston.format.simple(),
       ),
     }),
+    ...maakFileTransports('gsheet2helios.log'),   // alleen als LOGGER_FILE_DIR gezet is
     ...(process.env.LOGGER_SERVER_URL ? [new SeqTransport({
+      level: seqNiveau(),
       serverUrl: process.env.LOGGER_SERVER_URL,
       apiKey: process.env.LOGGER_API_KEY,
       onError: ((e: Error) => {
